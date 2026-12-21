@@ -93,6 +93,7 @@ function Server:new(webroot)
 			"CursorMoved",
 			"CursorMovedI",
 		}, {
+			group = "LivePreview",
 			callback = function()
 				need_scroll = true
 				filepath = api.nvim_buf_get_name(0)
@@ -155,7 +156,7 @@ function Server:watch_dir()
 	end
 
 	if operating_system == "Windows" or operating_system == "Darwin" then
-		watch(self.webroot, true)
+		self._native_watcher = watch(self.webroot, true)
 	else
 		local watcherObj = fswatch.Watcher:new(self.webroot)
 		watcherObj:start(function(filename, events)
@@ -279,6 +280,10 @@ function Server:stop(callback)
 		self._watcher:close()
 	end
 	self._watcher = nil
+	if self._native_watcher then
+		self._native_watcher:close()
+		self._native_watcher = nil
+	end
 	api.nvim_del_augroup_by_name("LivePreview")
 end
 
