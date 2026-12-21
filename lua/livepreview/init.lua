@@ -70,23 +70,22 @@ function M.start(filepath, port)
 	-- With dynamic_root, a folder is served from itself rather than from its parent
 	local dynamic_root = vim.fn.isdirectory(filepath) == 1 and filepath or vim.fs.dirname(filepath)
 	M.serverObj = server.Server:new(config.config.dynamic_root and dynamic_root or nil)
-	local function onTextChanged(client)
-		local bufname = vim.api.nvim_buf_get_name(0)
-		if not utils.supported_filetype(bufname) or utils.supported_filetype(bufname) == "html" then
-			return
-		end
-		local message = {
-			filepath = bufname,
-			type = "update",
-			content = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n"),
-		}
-		server.websocket.send_json(client, message)
+	local instance = M.serverObj
+	local function onTextChanged(client, buf)
+		instance:send_buffer(client, buf, false)
 	end
 
 	local events = {
 		---@param client uv_tcp_t
 		---@param data {filename: string, event: FsEvent}
 		LivePreviewDirChanged = function(client, data)
+			local requested = server.client_paths[client]
+			if
+				not requested
+				or (utils.supported_filetype(requested.path) ~= "html" and vim.fn.isdirectory(requested.path) ~= 1)
+			then
+				return
+			end
 			if not vim.regex([[\.\(html\|css\|js\)$]]):match_str(data.filename) then
 				return
 			end

@@ -14,7 +14,7 @@ function getWebSocketUrl() {
 	const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
 	const hostname = window.location.hostname;
 	const port = window.location.port ? `:${window.location.port}` : "";
-	return `${protocol}//${hostname}${port}`;
+	return `${protocol}//${hostname}${port}/?path=${encodeURIComponent(decodeURIComponent(window.location.pathname))}`;
 }
 
 /**
@@ -239,10 +239,6 @@ function connectWebSocket() {
 		const message = JSON.parse(event.data);
 
 		if (message.type === "reload") {
-			// A folder can also have Markdown, AsciiDoc or SVG tabs with unsaved edits.
-			if (typeof livepreview_render !== "undefined" || window.location.pathname.endsWith(".svg")) {
-				return;
-			}
 			console.log("Reload message received");
 			window.location.reload();
 		} else if (message.type === "update") {
@@ -250,6 +246,7 @@ function connectWebSocket() {
 			let { filepath, content } = message;
 			if (isRightPath(filepath)) {
 				updatedSinceReconnect = true;
+				sourceEtag = null;
 				updateSourceView(content);
 				renderContent(content);
 			}
