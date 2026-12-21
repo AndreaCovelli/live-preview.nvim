@@ -60,7 +60,7 @@ end
 --- If the request is a websocket upgrade request, it will call websocket handshake
 --- Otherwise, if it is a GET request, return the path from it
 ---@param request string: HTTP request
----@return {path: string, if_none_match: string, accept: string, raw: boolean} | nil : path to the file, If-None-Match header and whether the source is asked for
+---@return {path: string, if_none_match: string, accept: string, raw: boolean, query: string} | nil
 function M.request(client, request)
 	if request:match("Upgrade: websocket") then
 		websocket.handshake(client, request)
@@ -82,6 +82,7 @@ function M.request(client, request)
 		if_none_match = if_none_match,
 		accept = accept,
 		raw = raw,
+		query = query,
 	}
 end
 
@@ -189,25 +190,32 @@ end
 --- @param if_none_match string|nil: If-None-Match header value
 --- @param accept string|nil: Accept header value
 --- @param raw boolean|nil: send the source of its index.html instead of its rendering
-function M.serve_dir(client, dir_path, url_path, if_none_match, accept, raw)
+--- @param query string|nil: original query string
+--- @param resolve function: resolve a directory entry within the server root
+function M.serve_dir(client, dir_path, url_path, if_none_match, accept, raw, query, resolve)
 	-- Without the trailing slash, relative links in the page would resolve
 	-- against the parent directory
 	if url_path:sub(-1) ~= "/" then
 		M.send_http_response(client, "302 Found", "text/plain", "", {
-			["Location"] = vim.uri_encode(url_path .. "/"),
+			["Location"] = vim.uri_encode(url_path .. "/") .. (query and query ~= "" and "?" .. query or ""),
 		})
 		return
 	end
 
 	local index = vim.fs.joinpath(dir_path, "index.html")
 	if vim.uv.fs_stat(index) then
-		M.serve_file(client, index, if_none_match, accept, raw)
+		local safe_index = resolve and resolve("index.html")
+		if safe_index then
+			M.serve_file(client, safe_index, if_none_match, accept, raw)
+		else
+			M.send_http_response(client, "404 Not Found", "text/plain", "404 Not Found")
+		end
 		return
 	end
 
 	local entries = {}
 	for name, type in vim.fs.dir(dir_path) do
-		if name:sub(1, 1) ~= "." then
+		if name:sub(1, 1) ~= "." and (type ~= "link" or not resolve or resolve(name)) then
 			-- Follow symlinks, so that linked directories are listed as directories
 			if type == "link" then
 				local stat = vim.uv.fs_stat(vim.fs.joinpath(dir_path, name))

@@ -119,7 +119,11 @@ function Server:routes(path)
 	local file_path = vim.fs.normalize(vim.fs.joinpath(root, path))
 	-- normalize() resolves "..", so this refuses paths that would escape the root
 	if file_path == root or get_relative_path(file_path, root) then
-		return file_path
+		local real_root = uv.fs_realpath(root)
+		local real_path = uv.fs_realpath(file_path)
+		if real_root and real_path and (real_path == real_root or get_relative_path(real_path, real_root)) then
+			return file_path
+		end
 	end
 end
 
@@ -234,7 +238,18 @@ function Server:start(ip, port, opts)
 					if not file_path then
 						handler.send_http_response(client, "404 Not Found", "text/plain", "404 Not Found")
 					elseif stat and stat.type == "directory" then
-						handler.serve_dir(client, file_path, path, if_none_match, accept, raw)
+						handler.serve_dir(
+							client,
+							file_path,
+							path,
+							if_none_match,
+							accept,
+							raw,
+							req_info.query,
+							function(name)
+								return self:routes(path .. (path:sub(-1) == "/" and "" or "/") .. name)
+							end
+						)
 					else
 						handler.serve_file(client, file_path, if_none_match, accept, raw)
 					end
