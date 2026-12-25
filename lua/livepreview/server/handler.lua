@@ -15,6 +15,15 @@ local generate_etag = require("livepreview.server.utils.etag").generate
 
 local M = {}
 
+--- Types that browsers download instead of showing. Unknown files, such as those without
+--- an extension, have none or octet-stream.
+local download_types = {
+	[""] = true,
+	["application/octet-stream"] = true,
+	["text/csv"] = true,
+	["text/tab-separated-values"] = true,
+}
+
 --- Send an HTTP response
 --- @param client uv_tcp_t: client connection
 --- @param status string: for example "200 OK", "404 Not Found", etc.
@@ -101,6 +110,9 @@ function M.serve_file(client, file_path, if_none_match, accept, raw)
 
 		local filetype = supported_filetype(file_path)
 		local content_type = get_content_type(file_path) or ""
+		if not filetype and download_types[content_type] and not body:find("\0", 1, true) then
+			content_type = "text/plain; charset=UTF-8"
+		end
 
 		-- Only convert to HTML if the client accepts text/html
 		-- This prevents converting SVG files that are referenced by <img> tags

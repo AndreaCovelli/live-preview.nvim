@@ -49,6 +49,40 @@ server.handler.serve_dir(nil, temp .. "/root/docs", "/docs", nil, nil, true, req
 	return instance:routes("/docs/" .. name)
 end)
 assert(location == "/docs/?raw&x=1")
+
+-- Text that browsers would download is shown as plain text, binary data is not
+local shown = {
+	["cards.csv"] = "a,b\n",
+	["cards.tsv"] = "a\tb\n",
+	["LICENSE"] = "text\n",
+	["notes.unknown"] = "text\n",
+}
+local kept = {
+	["data.unknown"] = { "a\0b", "application/octet-stream" },
+	["picture.png"] = { "text", "image/png" },
+}
+local function served_type(name, content)
+	local path = temp .. "/root/" .. name
+	local file = assert(io.open(path, "wb"))
+	file:write(content)
+	file:close()
+	local content_type
+	server.handler.send_http_response = function(_, status, type)
+		assert(status == "200 OK")
+		content_type = type
+	end
+	server.handler.serve_file(nil, path)
+	assert(vim.wait(1000, function()
+		return content_type ~= nil
+	end))
+	return content_type
+end
+for name, content in pairs(shown) do
+	assert(served_type(name, content) == "text/plain; charset=UTF-8", name)
+end
+for name, case in pairs(kept) do
+	assert(served_type(name, case[1]) == case[2], name)
+end
 server.handler.send_http_response = send
 instance:stop()
 vim.fn.delete(temp, "rf")
